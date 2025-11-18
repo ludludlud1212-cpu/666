@@ -1,0 +1,1754 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>微信群生日管理工具 - 私密版</title>
+  <!-- Tailwind CSS v3 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome -->
+  <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+  <!-- QRCode.js -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
+  
+  <!-- Tailwind 配置 -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#FF6B6B',
+            secondary: '#4ECDC4',
+            accent: '#FFD166',
+            dark: '#292F36',
+            light: '#F7FFF7'
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          animation: {
+            'float': 'float 3s ease-in-out infinite',
+            'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+          },
+          keyframes: {
+            float: {
+              '0%, 100%': { transform: 'translateY(0)' },
+              '50%': { transform: 'translateY(-10px)' },
+            }
+          }
+        }
+      }
+    }
+  </script>
+  
+  <style type="text/tailwindcss">
+    @layer utilities {
+      .text-shadow {
+        text-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      }
+      .card-hover {
+        @apply transition-all duration-300 hover:shadow-lg hover:-translate-y-1;
+      }
+      .btn-3d {
+        @apply relative px-6 py-3 rounded-lg font-bold transform active:translate-y-1 transition-all duration-150 overflow-hidden;
+      }
+      .btn-3d-primary {
+        @apply btn-3d bg-primary text-white shadow-[0_4px_0_0_#d63e3e] hover:brightness-105;
+      }
+      .btn-3d-secondary {
+        @apply btn-3d bg-secondary text-white shadow-[0_4px_0_0_#3aafa9] hover:brightness-105;
+      }
+      .btn-3d-accent {
+        @apply btn-3d bg-accent text-dark shadow-[0_4px_0_0_#e6bb50] hover:brightness-105;
+      }
+      .btn-3d-light {
+        @apply btn-3d bg-light text-dark shadow-[0_4px_0_0_#d1d1d1] hover:brightness-105;
+      }
+      .btn-glow {
+        @apply relative overflow-hidden;
+      }
+      .btn-glow::after {
+        content: '';
+        @apply absolute top-0 left-0 w-full h-full bg-gradient-to-r from-transparent via-white/20 to-transparent transform -translate-x-full animate-[shimmer_2s_infinite];
+      }
+      @keyframes shimmer {
+        100% {
+          transform: translateX(100%);
+        }
+      }
+      .reflection {
+        @apply absolute top-0 left-0 right-0 h-1/3 bg-gradient-to-b from-white/30 to-transparent z-0;
+      }
+      .progress-bar {
+        @apply w-full bg-gray-200 h-3 rounded-full overflow-hidden;
+      }
+      .progress-value {
+        @apply h-full rounded-full transition-all duration-500 ease-out relative;
+      }
+      .lock-screen {
+        background-image: radial-gradient(circle at 50% 50%, rgba(255, 107, 107, 0.1) 0%, rgba(255, 107, 107, 0) 70%);
+      }
+      .lock-input {
+        @apply w-12 h-12 text-center text-xl font-bold border-2 border-gray-300 rounded-lg focus:outline-none focus:border-primary transition-colors;
+      }
+      .lock-input.filled {
+        @apply border-primary bg-primary/5;
+      }
+      .lock-input.active {
+        @apply border-primary ring-2 ring-primary/20;
+      }
+    }
+  </style>
+</head>
+<body class="bg-light min-h-screen font-sans text-dark">
+  <!-- 锁定屏幕 -->
+  <div id="lock-screen" class="fixed inset-0 z-50 flex items-center justify-center lock-screen">
+    <div class="bg-white rounded-xl shadow-xl p-8 max-w-md w-full mx-4 transform transition-all duration-500">
+      <div class="text-center mb-8">
+        <div class="w-20 h-20 mx-auto bg-primary/10 rounded-full flex items-center justify-center mb-4">
+          <i class="fa fa-lock text-3xl text-primary"></i>
+        </div>
+        <h2 class="text-2xl font-bold mb-2">私密群组访问</h2>
+        <p class="text-gray-500">请输入群组访问码以继续</p>
+      </div>
+      
+      <div id="access-code-container" class="flex justify-between mb-6">
+        <input type="password" maxlength="1" class="lock-input active" data-index="0" autocomplete="off">
+        <input type="password" maxlength="1" class="lock-input" data-index="1" autocomplete="off">
+        <input type="password" maxlength="1" class="lock-input" data-index="2" autocomplete="off">
+        <input type="password" maxlength="1" class="lock-input" data-index="3" autocomplete="off">
+      </div>
+      
+      <div class="text-center">
+        <p id="error-message" class="text-red-500 mb-4 hidden">访问码错误，请重试</p>
+        <button id="unlock-btn" class="btn-3d-primary w-full">
+          <span class="relative z-10">解锁访问</span>
+          <div class="reflection"></div>
+        </button>
+      </div>
+      
+      <div class="mt-6 text-center text-sm text-gray-500">
+        <p>此工具仅限群内成员使用，请勿转发</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 顶部导航栏 -->
+  <nav class="bg-white shadow-md sticky top-0 z-40">
+    <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+      <div class="flex items-center space-x-2">
+        <img src="https://p3-flow-imagex-sign.byteimg.com/tos-cn-i-a9rns2rl98/rc/pc/super_tool/0e43b38b889946a19ac57b21f4ec0a91~tplv-a9rns2rl98-image.image?rcl=2025111810180960A738DACF8E81166488&rk3s=8e244e95&rrcfp=f06b921b&x-expires=1766024307&x-signature=lC%2BS3y84yo8lBn%2F3iZZ48DeIMYw%3D" alt="Logo" class="h-10 w-10">
+        <h1 class="text-xl font-bold text-primary">微信群生日管理工具</h1>
+      </div>
+      <div class="hidden md:flex space-x-4">
+        <button id="nav-home" class="nav-btn px-4 py-2 rounded-lg font-medium text-primary border-b-2 border-primary">首页</button>
+        <button id="nav-collect" class="nav-btn px-4 py-2 rounded-lg font-medium text-gray-600 hover:text-primary transition-colors">收集生日</button>
+        <button id="nav-manage" class="nav-btn px-4 py-2 rounded-lg font-medium text-gray-600 hover:text-primary transition-colors">管理记录</button>
+        <button id="nav-query" class="nav-btn px-4 py-2 rounded-lg font-medium text-gray-600 hover:text-primary transition-colors">查询提醒</button>
+      </div>
+      <div class="md:hidden">
+        <button id="mobile-menu-btn" class="text-gray-600 hover:text-primary">
+          <i class="fa fa-bars text-xl"></i>
+        </button>
+      </div>
+    </div>
+    <!-- 移动端菜单 -->
+    <div id="mobile-menu" class="md:hidden hidden bg-white border-t border-gray-200">
+      <div class="container mx-auto px-4 py-2 flex flex-col space-y-2">
+        <button id="mobile-nav-home" class="mobile-nav-btn px-4 py-2 rounded-lg font-medium text-primary border-l-4 border-primary">首页</button>
+        <button id="mobile-nav-collect" class="mobile-nav-btn px-4 py-2 rounded-lg font-medium text-gray-600 hover:text-primary transition-colors">收集生日</button>
+        <button id="mobile-nav-manage" class="mobile-nav-btn px-4 py-2 rounded-lg font-medium text-gray-600 hover:text-primary transition-colors">管理记录</button>
+        <button id="mobile-nav-query" class="mobile-nav-btn px-4 py-2 rounded-lg font-medium text-gray-600 hover:text-primary transition-colors">查询提醒</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- 主内容区 -->
+  <main class="container mx-auto px-4 py-8">
+    <!-- 首页 -->
+    <section id="home-section" class="section active">
+      <!-- 欢迎横幅 -->
+      <div class="relative rounded-2xl overflow-hidden mb-8">
+        <img src="https://p3-flow-imagex-sign.byteimg.com/tos-cn-i-a9rns2rl98/rc/pc/super_tool/73b6ff8306ce4f91b64c9090fda1e3b5~tplv-a9rns2rl98-image.image?rcl=2025111810180960A738DACF8E81166488&rk3s=8e244e95&rrcfp=f06b921b&x-expires=1766024319&x-signature=T5QSmR4mwR6k05PAz7mxXJgD%2F4Y%3D" alt="生日庆祝" class="w-full h-64 object-cover">
+        <div class="absolute inset-0 bg-gradient-to-r from-dark/70 to-transparent flex items-center">
+          <div class="p-8 max-w-lg">
+            <h2 class="text-3xl font-bold text-white mb-4 text-shadow">轻松管理微信群成员生日</h2>
+            <p class="text-white/90 mb-6">一键收集、记录和查询群成员生日信息，再也不错过任何一个重要的日子！</p>
+            <button id="get-started-btn" class="btn-3d-primary btn-glow">
+              <span class="relative z-10">立即开始</span>
+              <div class="reflection"></div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 功能卡片 -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+        <!-- 收集生日卡片 -->
+        <div class="bg-white rounded-xl shadow-md p-6 card-hover">
+          <div class="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mb-4">
+            <i class="fa fa-plus-circle text-2xl text-primary"></i>
+          </div>
+          <h3 class="text-xl font-bold mb-3">收集生日</h3>
+          <p class="text-gray-600 mb-4">生成专属分享链接或二维码，群成员可轻松填写生日信息，自动汇总到你的管理面板。</p>
+          <button id="collect-btn" class="btn-3d-secondary w-full">
+            <span class="relative z-10">开始收集</span>
+            <div class="reflection"></div>
+          </button>
+        </div>
+        
+        <!-- 管理记录卡片 -->
+        <div class="bg-white rounded-xl shadow-md p-6 card-hover">
+          <div class="w-16 h-16 bg-secondary/10 rounded-full flex items-center justify-center mb-4">
+            <i class="fa fa-list-alt text-2xl text-secondary"></i>
+          </div>
+          <h3 class="text-xl font-bold mb-3">管理记录</h3>
+          <p class="text-gray-600 mb-4">查看、编辑和导出成员生日列表，支持按月份筛选，轻松管理所有生日信息。</p>
+          <button id="manage-btn" class="btn-3d-accent w-full">
+            <span class="relative z-10">管理记录</span>
+            <div class="reflection"></div>
+          </button>
+        </div>
+        
+        <!-- 查询提醒卡片 -->
+        <div class="bg-white rounded-xl shadow-md p-6 card-hover">
+          <div class="w-16 h-16 bg-accent/10 rounded-full flex items-center justify-center mb-4">
+            <i class="fa fa-bell text-2xl text-accent"></i>
+          </div>
+          <h3 class="text-xl font-bold mb-3">查询提醒</h3>
+          <p class="text-gray-600 mb-4">按日期查询生日，系统自动计算倒计时，并在生日前2天发送提醒通知，不再错过重要日子。</p>
+          <button id="query-btn" class="btn-3d-primary w-full">
+            <span class="relative z-10">查询提醒</span>
+            <div class="reflection"></div>
+          </button>
+        </div>
+      </div>
+
+      <!-- 数据统计 -->
+      <div class="bg-white rounded-xl shadow-md p-6 mb-8">
+        <h3 class="text-xl font-bold mb-6">生日数据统计</h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <h4 class="text-lg font-semibold mb-4">月度生日分布</h4>
+            <div class="h-64">
+              <canvas id="monthly-chart"></canvas>
+            </div>
+          </div>
+          <div>
+            <h4 class="text-lg font-semibold mb-4">即将到来的生日</h4>
+            <div id="upcoming-birthdays" class="space-y-4">
+              <!-- 即将到来的生日列表将通过JS动态生成 -->
+              <div class="animate-pulse">
+                <div class="h-12 bg-gray-200 rounded-lg mb-3"></div>
+                <div class="h-12 bg-gray-200 rounded-lg mb-3"></div>
+                <div class="h-12 bg-gray-200 rounded-lg"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 收集生日 -->
+    <section id="collect-section" class="section hidden">
+      <div class="bg-white rounded-xl shadow-md p-6 mb-8">
+        <h2 class="text-2xl font-bold mb-6">收集生日信息</h2>
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+          <!-- 左侧：分享链接和二维码 -->
+          <div class="space-y-6">
+            <div class="bg-gray-50 p-4 rounded-lg">
+              <h3 class="text-lg font-semibold mb-3">分享链接</h3>
+              <div class="flex items-center mb-4">
+                <input type="text" id="share-link" value="https://wechat-birthday.example.com/fill/abc123" class="flex-1 px-4 py-2 border border-gray-300 rounded-l-lg focus:outline-none focus:ring-2 focus:ring-primary" readonly>
+                <button id="copy-link-btn" class="bg-primary text-white px-4 py-2 rounded-r-lg hover:bg-primary/90 transition-colors">
+                  <i class="fa fa-copy"></i>
+                </button>
+              </div>
+              <p class="text-sm text-gray-500">复制此链接分享到微信群，群成员点击即可填写生日信息</p>
+            </div>
+            
+            <div class="bg-gray-50 p-4 rounded-lg">
+              <h3 class="text-lg font-semibold mb-3">二维码</h3>
+              <div class="flex justify-center mb-4">
+                <div id="qrcode" class="border border-gray-200 p-2 rounded-lg bg-white"></div>
+              </div>
+              <p class="text-sm text-gray-500 text-center">扫描二维码直接进入生日信息填写页面</p>
+            </div>
+            
+            <button id="regenerate-btn" class="btn-3d-secondary w-full">
+              <span class="relative z-10">重新生成链接和二维码</span>
+              <div class="reflection"></div>
+            </button>
+          </div>
+          
+          <!-- 右侧：预览填写表单 -->
+          <div>
+            <h3 class="text-lg font-semibold mb-3">填写表单预览</h3>
+            <div class="bg-gray-50 p-6 rounded-lg border border-gray-200">
+              <h4 class="text-center text-lg font-medium mb-4">填写你的生日信息</h4>
+              <form id="preview-form" class="space-y-4">
+                <div>
+                  <label for="preview-name" class="block text-sm font-medium text-gray-700 mb-1">姓名</label>
+                  <input type="text" id="preview-name" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" placeholder="请输入你的姓名">
+                </div>
+                <div>
+                  <label for="preview-birthday" class="block text-sm font-medium text-gray-700 mb-1">生日</label>
+                  <input type="date" id="preview-birthday" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+                </div>
+                <div>
+                  <label for="preview-wechat" class="block text-sm font-medium text-gray-700 mb-1">微信昵称（选填）</label>
+                  <input type="text" id="preview-wechat" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" placeholder="请输入你的微信昵称">
+                </div>
+                <div>
+                  <label for="preview-notes" class="block text-sm font-medium text-gray-700 mb-1">备注（选填）</label>
+                  <textarea id="preview-notes" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" rows="2" placeholder="其他需要说明的信息"></textarea>
+                </div>
+                <button type="button" id="preview-submit-btn" class="btn-3d-primary w-full">
+                  <span class="relative z-10">提交</span>
+                  <div class="reflection"></div>
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 收集统计 -->
+      <div class="bg-white rounded-xl shadow-md p-6">
+        <h3 class="text-xl font-bold mb-4">收集统计</h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+          <div class="bg-primary/10 p-4 rounded-lg">
+            <p class="text-sm text-gray-600 mb-1">总填写人数</p>
+            <p class="text-2xl font-bold text-primary">0</p>
+          </div>
+          <div class="bg-secondary/10 p-4 rounded-lg">
+            <p class="text-sm text-gray-600 mb-1">本月新增</p>
+            <p class="text-2xl font-bold text-secondary">0</p>
+          </div>
+          <div class="bg-accent/10 p-4 rounded-lg">
+            <p class="text-sm text-gray-600 mb-1">完成率</p>
+            <p class="text-2xl font-bold text-accent">0%</p>
+          </div>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-value bg-primary" style="width: 0%"></div>
+        </div>
+        <p class="text-sm text-gray-500 mt-2">目标：100人</p>
+      </div>
+    </section>
+
+    <!-- 管理记录 -->
+    <section id="manage-section" class="section hidden">
+      <div class="bg-white rounded-xl shadow-md p-6 mb-8">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between mb-6">
+          <h2 class="text-2xl font-bold mb-4 md:mb-0">生日记录管理</h2>
+          <div class="flex flex-col sm:flex-row gap-3">
+            <div class="relative">
+              <input type="text" id="search-input" class="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary w-full sm:w-64" placeholder="搜索姓名...">
+              <i class="fa fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+            </div>
+            <select id="month-filter" class="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary bg-white">
+              <option value="all">全部月份</option>
+              <option value="1">1月</option>
+              <option value="2">2月</option>
+              <option value="3">3月</option>
+              <option value="4">4月</option>
+              <option value="5">5月</option>
+              <option value="6">6月</option>
+              <option value="7">7月</option>
+              <option value="8">8月</option>
+              <option value="9">9月</option>
+              <option value="10">10月</option>
+              <option value="11">11月</option>
+              <option value="12">12月</option>
+            </select>
+            <button id="export-btn" class="btn-3d-secondary">
+              <span class="relative z-10"><i class="fa fa-download mr-2"></i>导出</span>
+              <div class="reflection"></div>
+            </button>
+          </div>
+        </div>
+        
+        <!-- 生日列表 -->
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-gray-200">
+            <thead class="bg-gray-50">
+              <tr>
+                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">姓名</th>
+                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">生日</th>
+                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">微信昵称</th>
+                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">备注</th>
+                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">操作</th>
+              </tr>
+            </thead>
+            <tbody id="birthday-list" class="bg-white divide-y divide-gray-200">
+              <!-- 生日列表将通过JS动态生成 -->
+              <tr>
+                <td colspan="5" class="px-6 py-10 text-center text-gray-500">
+                  <div class="flex flex-col items-center">
+                    <i class="fa fa-calendar-o text-4xl mb-3 text-gray-300"></i>
+                    <p>暂无生日记录</p>
+                    <p class="text-sm">请先使用"收集生日"功能添加成员信息</p>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        
+        <!-- 分页 -->
+        <div class="flex justify-between items-center mt-6">
+          <div class="text-sm text-gray-500">
+            显示 <span id="showing-range">0-0</span> 条，共 <span id="total-count">0</span> 条记录
+          </div>
+          <div class="flex space-x-2">
+            <button id="prev-page" class="px-3 py-1 border border-gray-300 rounded-md text-gray-600 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+              <i class="fa fa-chevron-left"></i>
+            </button>
+            <button id="next-page" class="px-3 py-1 border border-gray-300 rounded-md text-gray-600 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+              <i class="fa fa-chevron-right"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 查询提醒 -->
+    <section id="query-section" class="section hidden">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+        <!-- 按日期查询 -->
+        <div class="bg-white rounded-xl shadow-md p-6">
+          <h3 class="text-xl font-bold mb-4">按日期查询</h3>
+          <form id="date-query-form" class="space-y-4">
+            <div>
+              <label for="query-date" class="block text-sm font-medium text-gray-700 mb-1">选择日期</label>
+              <input type="date" id="query-date" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+            </div>
+            <button type="button" id="date-query-btn" class="btn-3d-primary w-full">
+              <span class="relative z-10">查询</span>
+              <div class="reflection"></div>
+            </button>
+          </form>
+          <div id="date-query-result" class="mt-4 hidden">
+            <h4 class="font-medium mb-2">查询结果</h4>
+            <div id="date-result-content" class="p-3 bg-gray-50 rounded-lg">
+              <!-- 查询结果将通过JS动态生成 -->
+            </div>
+          </div>
+        </div>
+        
+        <!-- 按月查询 -->
+        <div class="bg-white rounded-xl shadow-md p-6">
+          <h3 class="text-xl font-bold mb-4">按月查询</h3>
+          <form id="month-query-form" class="space-y-4">
+            <div>
+              <label for="query-month" class="block text-sm font-medium text-gray-700 mb-1">选择月份</label>
+              <select id="query-month" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary bg-white">
+                <option value="1">1月</option>
+                <option value="2">2月</option>
+                <option value="3">3月</option>
+                <option value="4">4月</option>
+                <option value="5">5月</option>
+                <option value="6">6月</option>
+                <option value="7">7月</option>
+                <option value="8">8月</option>
+                <option value="9">9月</option>
+                <option value="10">10月</option>
+                <option value="11">11月</option>
+                <option value="12">12月</option>
+              </select>
+            </div>
+            <button type="button" id="month-query-btn" class="btn-3d-secondary w-full">
+              <span class="relative z-10">查询</span>
+              <div class="reflection"></div>
+            </button>
+          </form>
+          <div id="month-query-result" class="mt-4 hidden">
+            <h4 class="font-medium mb-2">查询结果</h4>
+            <div id="month-result-content" class="p-3 bg-gray-50 rounded-lg max-h-60 overflow-y-auto">
+              <!-- 查询结果将通过JS动态生成 -->
+            </div>
+          </div>
+        </div>
+        
+        <!-- 提醒设置 -->
+        <div class="bg-white rounded-xl shadow-md p-6">
+          <h3 class="text-xl font-bold mb-4">提醒设置</h3>
+          <div class="space-y-4">
+            <div>
+              <label class="flex items-center">
+                <input type="checkbox" id="reminder-toggle" class="w-5 h-5 text-primary focus:ring-primary border-gray-300 rounded">
+                <span class="ml-2 text-gray-700">启用生日提醒</span>
+              </label>
+            </div>
+            <div id="reminder-days-container" class="pl-7">
+              <p class="text-sm text-gray-600 mb-2">提前提醒天数</p>
+              <div class="flex items-center">
+                <button id="decrease-days" class="w-8 h-8 flex items-center justify-center rounded-full bg-gray-200 text-gray-600 hover:bg-gray-300 transition-colors">
+                  <i class="fa fa-minus"></i>
+                </button>
+                <span id="reminder-days" class="mx-4 text-lg font-medium">2</span>
+                <button id="increase-days" class="w-8 h-8 flex items-center justify-center rounded-full bg-gray-200 text-gray-600 hover:bg-gray-300 transition-colors">
+                  <i class="fa fa-plus"></i>
+                </button>
+              </div>
+            </div>
+            <div class="pt-4">
+              <button id="save-reminder-btn" class="btn-3d-accent w-full">
+                <span class="relative z-10">保存设置</span>
+                <div class="reflection"></div>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 即将到来的生日 -->
+      <div class="bg-white rounded-xl shadow-md p-6">
+        <h3 class="text-xl font-bold mb-6">即将到来的生日</h3>
+        <div id="upcoming-birthdays-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <!-- 即将到来的生日卡片将通过JS动态生成 -->
+          <div class="animate-pulse col-span-full">
+            <div class="h-40 bg-gray-200 rounded-lg mb-4"></div>
+            <div class="h-40 bg-gray-200 rounded-lg mb-4"></div>
+            <div class="h-40 bg-gray-200 rounded-lg"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 页脚 -->
+  <footer class="bg-dark text-white py-8">
+    <div class="container mx-auto px-4">
+      <div class="flex flex-col md:flex-row justify-between items-center">
+        <div class="mb-4 md:mb-0">
+          <div class="flex items-center space-x-2">
+            <img src="https://p3-flow-imagex-sign.byteimg.com/tos-cn-i-a9rns2rl98/rc/pc/super_tool/0e43b38b889946a19ac57b21f4ec0a91~tplv-a9rns2rl98-image.image?rcl=2025111810180960A738DACF8E81166488&rk3s=8e244e95&rrcfp=f06b921b&x-expires=1766024307&x-signature=lC%2BS3y84yo8lBn%2F3iZZ48DeIMYw%3D" alt="Logo" class="h-8 w-8">
+            <h2 class="text-lg font-bold">微信群生日管理工具</h2>
+          </div>
+          <p class="text-gray-400 text-sm mt-2">轻松管理微信群成员生日，不错过任何重要日子</p>
+        </div>
+        <div class="flex space-x-6">
+          <a href="#" class="text-gray-400 hover:text-white transition-colors">
+            <i class="fa fa-question-circle"></i> 帮助中心
+          </a>
+          <a href="#" class="text-gray-400 hover:text-white transition-colors">
+            <i class="fa fa-envelope"></i> 联系我们
+          </a>
+        </div>
+      </div>
+      <div class="border-t border-gray-700 mt-6 pt-6 text-center text-gray-400 text-sm">
+        © 2025 微信群生日管理工具 - 让每一个生日都被记住
+      </div>
+    </div>
+  </footer>
+
+  <!-- 编辑生日模态框 -->
+  <div id="edit-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+    <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-xl font-bold">编辑生日信息</h3>
+        <button id="close-modal" class="text-gray-500 hover:text-gray-700">
+          <i class="fa fa-times"></i>
+        </button>
+      </div>
+      <form id="edit-form" class="space-y-4">
+        <input type="hidden" id="edit-id">
+        <div>
+          <label for="edit-name" class="block text-sm font-medium text-gray-700 mb-1">姓名</label>
+          <input type="text" id="edit-name" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+        </div>
+        <div>
+          <label for="edit-birthday" class="block text-sm font-medium text-gray-700 mb-1">生日</label>
+          <input type="date" id="edit-birthday" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+        </div>
+        <div>
+          <label for="edit-wechat" class="block text-sm font-medium text-gray-700 mb-1">微信昵称（选填）</label>
+          <input type="text" id="edit-wechat" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+        </div>
+        <div>
+          <label for="edit-notes" class="block text-sm font-medium text-gray-700 mb-1">备注（选填）</label>
+          <textarea id="edit-notes" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" rows="2"></textarea>
+        </div>
+        <div class="flex space-x-3 pt-2">
+          <button type="button" id="delete-btn" class="btn-3d-light text-red-500 shadow-[0_4px_0_0_#d1d1d1] flex-1">
+            <span class="relative z-10"><i class="fa fa-trash mr-2"></i>删除</span>
+            <div class="reflection"></div>
+          </button>
+          <button type="button" id="save-btn" class="btn-3d-primary flex-1">
+            <span class="relative z-10">保存</span>
+            <div class="reflection"></div>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 成功提示 -->
+  <div id="success-toast" class="fixed bottom-4 right-4 bg-green-500 text-white px-6 py-3 rounded-lg shadow-lg transform translate-y-20 opacity-0 transition-all duration-300 z-50">
+    <div class="flex items-center">
+      <i class="fa fa-check-circle mr-2"></i>
+      <span id="toast-message">操作成功</span>
+    </div>
+  </div>
+
+  <!-- 群设置模态框 -->
+  <div id="group-settings-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+    <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-xl font-bold">群组设置</h3>
+        <button id="close-settings-modal" class="text-gray-500 hover:text-gray-700">
+          <i class="fa fa-times"></i>
+        </button>
+      </div>
+      <div class="space-y-4">
+        <div>
+          <label for="group-name" class="block text-sm font-medium text-gray-700 mb-1">群组名称</label>
+          <input type="text" id="group-name" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+        </div>
+        <div>
+          <label for="access-code" class="block text-sm font-medium text-gray-700 mb-1">访问码</label>
+          <div class="flex">
+            <input type="text" id="access-code" class="flex-1 px-4 py-2 border border-gray-300 rounded-l-lg focus:outline-none focus:ring-2 focus:ring-primary" readonly>
+            <button id="generate-code-btn" class="bg-secondary text-white px-4 py-2 rounded-r-lg hover:bg-secondary/90 transition-colors">
+              <i class="fa fa-refresh"></i>
+            </button>
+          </div>
+          <p class="text-xs text-gray-500 mt-1">请将此访问码分享给群成员</p>
+        </div>
+        <div>
+          <label class="flex items-center">
+            <input type="checkbox" id="allow-forward" class="w-5 h-5 text-primary focus:ring-primary border-gray-300 rounded">
+            <span class="ml-2 text-gray-700">允许转发分享</span>
+          </label>
+          <p class="text-xs text-gray-500 mt-1">取消勾选将限制链接只能在本群内使用</p>
+        </div>
+        <div class="pt-4">
+          <button id="save-settings-btn" class="btn-3d-primary w-full">
+            <span class="relative z-10">保存设置</span>
+            <div class="reflection"></div>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 全局数据
+    const appData = {
+      birthdays: [],
+      currentPage: 1,
+      itemsPerPage: 10,
+      reminderDays: 2,
+      reminderEnabled: true,
+      currentSection: 'home-section',
+      groupSettings: {
+        name: '我的微信群',
+        accessCode: '1234',
+        allowForward: false
+      }
+    };
+
+    // DOM 加载完成后执行
+    document.addEventListener('DOMContentLoaded', function() {
+      // 初始化访问控制
+      setupAccessControl();
+      
+      // 初始化应用
+      initApp();
+      
+      // 导航切换
+      setupNavigation();
+      
+      // 移动端菜单
+      setupMobileMenu();
+      
+      // 首页功能按钮
+      document.getElementById('get-started-btn').addEventListener('click', () => switchSection('collect-section'));
+      document.getElementById('collect-btn').addEventListener('click', () => switchSection('collect-section'));
+      document.getElementById('manage-btn').addEventListener('click', () => switchSection('manage-section'));
+      document.getElementById('query-btn').addEventListener('click', () => switchSection('query-section'));
+      
+      // 收集生日功能
+      setupCollectSection();
+      
+      // 管理记录功能
+      setupManageSection();
+      
+      // 查询提醒功能
+      setupQuerySection();
+      
+      // 模态框功能
+      setupModal();
+      
+      // 群组设置
+      setupGroupSettings();
+      
+      // 初始化图表
+      initCharts();
+      
+      // 添加群组设置按钮到导航栏
+      addGroupSettingsButton();
+    });
+
+    // 设置访问控制
+    function setupAccessControl() {
+      // 从本地存储加载群组设置
+      loadGroupSettings();
+      
+      // 设置访问码输入框
+      const inputs = document.querySelectorAll('.lock-input');
+      
+      inputs.forEach((input, index) => {
+        // 自动聚焦第一个输入框
+        if (index === 0) {
+          input.focus();
+        }
+        
+        // 输入数字后自动跳到下一个
+        input.addEventListener('input', function() {
+          if (this.value) {
+            this.classList.add('filled');
+            if (index < inputs.length - 1) {
+              inputs[index + 1].focus();
+              inputs[index + 1].classList.add('active');
+              this.classList.remove('active');
+            }
+          } else {
+            this.classList.remove('filled');
+          }
+        });
+        
+        // 按下删除键时回到上一个
+        input.addEventListener('keydown', function(e) {
+          if (e.key === 'Backspace' && !this.value) {
+            if (index > 0) {
+              inputs[index - 1].focus();
+              inputs[index - 1].classList.add('active');
+              this.classList.remove('active');
+            }
+          }
+        });
+        
+        // 聚焦时添加活动状态
+        input.addEventListener('focus', function() {
+          inputs.forEach(inp => inp.classList.remove('active'));
+          this.classList.add('active');
+        });
+      });
+      
+      // 解锁按钮
+      document.getElementById('unlock-btn').addEventListener('click', function() {
+        const enteredCode = Array.from(inputs).map(input => input.value).join('');
+        
+        if (enteredCode === appData.groupSettings.accessCode) {
+          // 解锁成功
+          document.getElementById('lock-screen').classList.add('opacity-0', 'pointer-events-none');
+          setTimeout(() => {
+            document.getElementById('lock-screen').classList.add('hidden');
+          }, 500);
+          
+          // 清除错误消息
+          document.getElementById('error-message').classList.add('hidden');
+        } else {
+          // 解锁失败
+          document.getElementById('error-message').classList.remove('hidden');
+          
+          // 清空输入框
+          inputs.forEach(input => {
+            input.value = '';
+            input.classList.remove('filled');
+          });
+          
+          // 聚焦第一个输入框
+          inputs[0].focus();
+          inputs[0].classList.add('active');
+          
+          // 添加震动动画
+          document.getElementById('access-code-container').classList.add('animate-shake');
+          setTimeout(() => {
+            document.getElementById('access-code-container').classList.remove('animate-shake');
+          }, 500);
+        }
+      });
+      
+      // 阻止页面被转发或分享
+      if (!appData.groupSettings.allowForward) {
+        // 禁用右键菜单
+        document.addEventListener('contextmenu', event => event.preventDefault());
+        
+        // 禁用复制
+        document.addEventListener('copy', event => event.preventDefault());
+        
+        // 禁用剪切
+        document.addEventListener('cut', event => event.preventDefault());
+        
+        // 禁用拖拽
+        document.addEventListener('dragstart', event => event.preventDefault());
+        
+        // 禁用选择文本
+        document.addEventListener('selectstart', event => event.preventDefault());
+        
+        // 监听页面可见性变化
+        document.addEventListener('visibilitychange', function() {
+          if (document.visibilityState === 'hidden') {
+            // 页面隐藏时检查是否是因为分享
+            setTimeout(() => {
+              if (document.visibilityState === 'visible') {
+                // 可能是从分享界面返回，重新锁定
+                lockScreen();
+              }
+            }, 1000);
+          }
+        });
+        
+        // 监听页面离开
+        window.addEventListener('beforeunload', function(e) {
+          // 重新锁定屏幕
+          lockScreen();
+        });
+      }
+    }
+
+    // 锁定屏幕
+    function lockScreen() {
+      const inputs = document.querySelectorAll('.lock-input');
+      
+      // 清空输入框
+      inputs.forEach(input => {
+        input.value = '';
+        input.classList.remove('filled', 'active');
+      });
+      
+      // 聚焦第一个输入框
+      inputs[0].focus();
+      inputs[0].classList.add('active');
+      
+      // 显示锁定屏幕
+      document.getElementById('lock-screen').classList.remove('hidden', 'opacity-0', 'pointer-events-none');
+      
+      // 清除错误消息
+      document.getElementById('error-message').classList.add('hidden');
+    }
+
+    // 从本地存储加载群组设置
+    function loadGroupSettings() {
+      const storedSettings = localStorage.getItem('group-settings');
+      if (storedSettings) {
+        appData.groupSettings = JSON.parse(storedSettings);
+      } else {
+        // 生成随机访问码
+        appData.groupSettings.accessCode = generateAccessCode();
+        saveGroupSettings();
+      }
+    }
+
+    // 保存群组设置到本地存储
+    function saveGroupSettings() {
+      localStorage.setItem('group-settings', JSON.stringify(appData.groupSettings));
+    }
+
+    // 生成随机访问码
+    function generateAccessCode() {
+      return Math.floor(1000 + Math.random() * 9000).toString();
+    }
+
+    // 添加群组设置按钮到导航栏
+    function addGroupSettingsButton() {
+      const navRight = document.querySelector('nav .container .flex.justify-between.items-center > div:last-child');
+      
+      const settingsButton = document.createElement('button');
+      settingsButton.id = 'group-settings-btn';
+      settingsButton.className = 'ml-4 text-gray-600 hover:text-primary';
+      settingsButton.innerHTML = '<i class="fa fa-cog text-xl"></i>';
+      settingsButton.title = '群组设置';
+      
+      navRight.insertBefore(settingsButton, navRight.firstChild);
+      
+      // 添加点击事件
+      settingsButton.addEventListener('click', function() {
+        openGroupSettingsModal();
+      });
+    }
+
+    // 设置群组设置
+    function setupGroupSettings() {
+      // 打开设置模态框
+      document.getElementById('group-settings-btn').addEventListener('click', function() {
+        openGroupSettingsModal();
+      });
+      
+      // 关闭设置模态框
+      document.getElementById('close-settings-modal').addEventListener('click', function() {
+        document.getElementById('group-settings-modal').classList.add('hidden');
+      });
+      
+      // 点击模态框外部关闭
+      document.getElementById('group-settings-modal').addEventListener('click', function(e) {
+        if (e.target === this) {
+          this.classList.add('hidden');
+        }
+      });
+      
+      // 生成新访问码
+      document.getElementById('generate-code-btn').addEventListener('click', function() {
+        const newCode = generateAccessCode();
+        document.getElementById('access-code').value = newCode;
+        
+        showToast('新访问码已生成，请分享给群成员');
+      });
+      
+      // 保存设置
+      document.getElementById('save-settings-btn').addEventListener('click', function() {
+        const groupName = document.getElementById('group-name').value;
+        const accessCode = document.getElementById('access-code').value;
+        const allowForward = document.getElementById('allow-forward').checked;
+        
+        if (!groupName) {
+          showToast('请输入群组名称', 'error');
+          return;
+        }
+        
+        if (!accessCode || accessCode.length !== 4 || !/^\d+$/.test(accessCode)) {
+          showToast('请输入4位数字的访问码', 'error');
+          return;
+        }
+        
+        // 更新设置
+        appData.groupSettings = {
+          name: groupName,
+          accessCode: accessCode,
+          allowForward: allowForward
+        };
+        
+        saveGroupSettings();
+        
+        // 如果更改了访问码，重新锁定屏幕
+        if (accessCode !== appData.groupSettings.accessCode) {
+          lockScreen();
+        }
+        
+        document.getElementById('group-settings-modal').classList.add('hidden');
+        showToast('群组设置已保存');
+      });
+    }
+
+    // 打开群组设置模态框
+    function openGroupSettingsModal() {
+      document.getElementById('group-name').value = appData.groupSettings.name;
+      document.getElementById('access-code').value = appData.groupSettings.accessCode;
+      document.getElementById('allow-forward').checked = appData.groupSettings.allowForward;
+      
+      document.getElementById('group-settings-modal').classList.remove('hidden');
+    }
+
+    // 初始化应用
+    function initApp() {
+      // 从本地存储加载数据
+      loadBirthdaysFromStorage();
+      
+      // 更新即将到来的生日
+      updateUpcomingBirthdays();
+      
+      // 更新管理页面
+      updateManagePage();
+    }
+
+    // 从本地存储加载生日数据
+    function loadBirthdaysFromStorage() {
+      const storedBirthdays = localStorage.getItem('wechat-birthdays');
+      if (storedBirthdays) {
+        appData.birthdays = JSON.parse(storedBirthdays);
+      } else {
+        // 添加示例数据
+        appData.birthdays = [
+          { id: generateId(), name: '张三', birthday: '1990-01-15', wechat: '张三的微信', notes: '同事' },
+          { id: generateId(), name: '李四', birthday: '1992-05-20', wechat: '李四的微信', notes: '朋友' },
+          { id: generateId(), name: '王五', birthday: '1988-11-30', wechat: '王五的微信', notes: '家人' },
+          { id: generateId(), name: '赵六', birthday: '1995-07-07', wechat: '赵六的微信', notes: '同学' },
+          { id: generateId(), name: '钱七', birthday: '1993-09-12', wechat: '钱七的微信', notes: '邻居' }
+        ];
+        saveBirthdaysToStorage();
+      }
+      
+      // 加载提醒设置
+      const storedReminderDays = localStorage.getItem('reminder-days');
+      if (storedReminderDays) {
+        appData.reminderDays = parseInt(storedReminderDays);
+        document.getElementById('reminder-days').textContent = appData.reminderDays;
+      }
+      
+      const storedReminderEnabled = localStorage.getItem('reminder-enabled');
+      if (storedReminderEnabled !== null) {
+        appData.reminderEnabled = storedReminderEnabled === 'true';
+        document.getElementById('reminder-toggle').checked = appData.reminderEnabled;
+      }
+      
+      // 更新提醒天数容器显示
+      updateReminderDaysContainer();
+    }
+
+    // 保存生日数据到本地存储
+    function saveBirthdaysToStorage() {
+      localStorage.setItem('wechat-birthdays', JSON.stringify(appData.birthdays));
+    }
+
+    // 生成唯一ID
+    function generateId() {
+      return Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
+    }
+
+    // 设置导航
+    function setupNavigation() {
+      // 桌面导航
+      const navButtons = document.querySelectorAll('.nav-btn');
+      navButtons.forEach(button => {
+        button.addEventListener('click', function() {
+          const sectionId = this.id.replace('nav-', '') + '-section';
+          switchSection(sectionId);
+        });
+      });
+      
+      // 移动导航
+      const mobileNavButtons = document.querySelectorAll('.mobile-nav-btn');
+      mobileNavButtons.forEach(button => {
+        button.addEventListener('click', function() {
+          const sectionId = this.id.replace('mobile-nav-', '') + '-section';
+          switchSection(sectionId);
+          document.getElementById('mobile-menu').classList.add('hidden');
+        });
+      });
+    }
+
+    // 设置移动端菜单
+    function setupMobileMenu() {
+      const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+      const mobileMenu = document.getElementById('mobile-menu');
+      
+      mobileMenuBtn.addEventListener('click', function() {
+        mobileMenu.classList.toggle('hidden');
+      });
+    }
+
+    // 切换页面
+    function switchSection(sectionId) {
+      // 隐藏所有页面
+      document.querySelectorAll('.section').forEach(section => {
+        section.classList.add('hidden');
+      });
+      
+      // 显示选中页面
+      document.getElementById(sectionId).classList.remove('hidden');
+      
+      // 更新导航状态
+      document.querySelectorAll('.nav-btn').forEach(button => {
+        const btnSectionId = button.id.replace('nav-', '') + '-section';
+        if (btnSectionId === sectionId) {
+          button.classList.add('text-primary', 'border-b-2', 'border-primary');
+          button.classList.remove('text-gray-600');
+        } else {
+          button.classList.remove('text-primary', 'border-b-2', 'border-primary');
+          button.classList.add('text-gray-600');
+        }
+      });
+      
+      // 更新移动导航状态
+      document.querySelectorAll('.mobile-nav-btn').forEach(button => {
+        const btnSectionId = button.id.replace('mobile-nav-', '') + '-section';
+        if (btnSectionId === sectionId) {
+          button.classList.add('text-primary', 'border-l-4', 'border-primary');
+          button.classList.remove('text-gray-600');
+        } else {
+          button.classList.remove('text-primary', 'border-l-4', 'border-primary');
+          button.classList.add('text-gray-600');
+        }
+      });
+      
+      // 更新当前页面
+      appData.currentSection = sectionId;
+      
+      // 如果切换到查询页面，更新即将到来的生日
+      if (sectionId === 'query-section') {
+        updateUpcomingBirthdaysList();
+      }
+    }
+
+    // 设置收集生日页面
+    function setupCollectSection() {
+      // 生成二维码
+      const shareLink = document.getElementById('share-link').value;
+      QRCode.toCanvas(document.getElementById('qrcode'), shareLink, function(error) {
+        if (error) console.error(error);
+      });
+      
+      // 复制链接按钮
+      document.getElementById('copy-link-btn').addEventListener('click', function() {
+        const shareLink = document.getElementById('share-link');
+        shareLink.select();
+        document.execCommand('copy');
+        
+        showToast('链接已复制到剪贴板');
+      });
+      
+      // 重新生成链接按钮
+      document.getElementById('regenerate-btn').addEventListener('click', function() {
+        const newId = generateId().substr(0, 8);
+        const newLink = `https://wechat-birthday.example.com/fill/${newId}`;
+        document.getElementById('share-link').value = newLink;
+        
+        // 更新二维码
+        QRCode.toCanvas(document.getElementById('qrcode'), newLink, function(error) {
+          if (error) console.error(error);
+        });
+        
+        showToast('链接和二维码已重新生成');
+      });
+      
+      // 预览表单提交
+      document.getElementById('preview-submit-btn').addEventListener('click', function() {
+        const name = document.getElementById('preview-name').value;
+        const birthday = document.getElementById('preview-birthday').value;
+        
+        if (!name || !birthday) {
+          showToast('请填写姓名和生日', 'error');
+          return;
+        }
+        
+        // 添加到生日列表
+        const newBirthday = {
+          id: generateId(),
+          name: name,
+          birthday: birthday,
+          wechat: document.getElementById('preview-wechat').value,
+          notes: document.getElementById('preview-notes').value,
+          createdAt: new Date().toISOString()
+        };
+        
+        appData.birthdays.push(newBirthday);
+        saveBirthdaysToStorage();
+        
+        // 更新统计
+        updateCollectStats();
+        
+        // 重置表单
+        document.getElementById('preview-form').reset();
+        
+        showToast('生日信息已添加');
+      });
+      
+      // 初始化收集统计
+      updateCollectStats();
+    }
+
+    // 更新收集统计
+    function updateCollectStats() {
+      const totalCount = appData.birthdays.length;
+      const thisMonth = new Date().getMonth();
+      const thisMonthCount = appData.birthdays.filter(b => {
+        const birthDate = new Date(b.birthday);
+        return birthDate.getMonth() === thisMonth;
+      }).length;
+      
+      const progressBar = document.querySelector('.progress-value');
+      const progressPercentage = Math.min(100, Math.round((totalCount / 100) * 100));
+      
+      document.querySelectorAll('.bg-primary/10 p.text-2xl').forEach(el => {
+        el.textContent = totalCount;
+      });
+      
+      document.querySelectorAll('.bg-secondary/10 p.text-2xl').forEach(el => {
+        el.textContent = thisMonthCount;
+      });
+      
+      document.querySelectorAll('.bg-accent/10 p.text-2xl').forEach(el => {
+        el.textContent = `${progressPercentage}%`;
+      });
+      
+      progressBar.style.width = `${progressPercentage}%`;
+    }
+
+    // 设置管理记录页面
+    function setupManageSection() {
+      // 搜索功能
+      document.getElementById('search-input').addEventListener('input', function() {
+        appData.currentPage = 1;
+        updateManagePage();
+      });
+      
+      // 月份筛选
+      document.getElementById('month-filter').addEventListener('change', function() {
+        appData.currentPage = 1;
+        updateManagePage();
+      });
+      
+      // 导出按钮
+      document.getElementById('export-btn').addEventListener('click', exportBirthdays);
+      
+      // 分页按钮
+      document.getElementById('prev-page').addEventListener('click', function() {
+        if (appData.currentPage > 1) {
+          appData.currentPage--;
+          updateManagePage();
+        }
+      });
+      
+      document.getElementById('next-page').addEventListener('click', function() {
+        const filteredBirthdays = getFilteredBirthdays();
+        const totalPages = Math.ceil(filteredBirthdays.length / appData.itemsPerPage);
+        
+        if (appData.currentPage < totalPages) {
+          appData.currentPage++;
+          updateManagePage();
+        }
+      });
+    }
+
+    // 获取筛选后的生日列表
+    function getFilteredBirthdays() {
+      const searchTerm = document.getElementById('search-input').value.toLowerCase();
+      const monthFilter = document.getElementById('month-filter').value;
+      
+      return appData.birthdays.filter(birthday => {
+        const matchesSearch = 
+          birthday.name.toLowerCase().includes(searchTerm) || 
+          (birthday.wechat && birthday.wechat.toLowerCase().includes(searchTerm)) ||
+          (birthday.notes && birthday.notes.toLowerCase().includes(searchTerm));
+          
+        const matchesMonth = 
+          monthFilter === 'all' || 
+          new Date(birthday.birthday).getMonth() + 1 === parseInt(monthFilter);
+          
+        return matchesSearch && matchesMonth;
+      }).sort((a, b) => {
+        // 按生日月份和日期排序
+        const dateA = new Date(a.birthday);
+        const dateB = new Date(b.birthday);
+        
+        const monthA = dateA.getMonth();
+        const monthB = dateB.getMonth();
+        
+        if (monthA !== monthB) {
+          return monthA - monthB;
+        }
+        
+        const dayA = dateA.getDate();
+        const dayB = dateB.getDate();
+        
+        return dayA - dayB;
+      });
+    }
+
+    // 更新管理页面
+    function updateManagePage() {
+      const filteredBirthdays = getFilteredBirthdays();
+      const totalPages = Math.ceil(filteredBirthdays.length / appData.itemsPerPage);
+      
+      // 计算当前页的起始和结束索引
+      const startIndex = (appData.currentPage - 1) * appData.itemsPerPage;
+      const endIndex = Math.min(startIndex + appData.itemsPerPage, filteredBirthdays.length);
+      
+      // 更新显示范围
+      document.getElementById('showing-range').textContent = filteredBirthdays.length > 0 
+        ? `${startIndex + 1}-${endIndex}` 
+        : '0-0';
+      
+      // 更新总记录数
+      document.getElementById('total-count').textContent = filteredBirthdays.length;
+      
+      // 更新分页按钮状态
+      document.getElementById('prev-page').disabled = appData.currentPage === 1;
+      document.getElementById('next-page').disabled = appData.currentPage === totalPages;
+      
+      // 更新生日列表
+      const birthdayList = document.getElementById('birthday-list');
+      birthdayList.innerHTML = '';
+      
+      if (filteredBirthdays.length === 0) {
+        birthdayList.innerHTML = `
+          <tr>
+            <td colspan="5" class="px-6 py-10 text-center text-gray-500">
+              <div class="flex flex-col items-center">
+                <i class="fa fa-calendar-o text-4xl mb-3 text-gray-300"></i>
+                <p>暂无生日记录</p>
+                <p class="text-sm">请先使用"收集生日"功能添加成员信息</p>
+              </div>
+            </td>
+          </tr>
+        `;
+        return;
+      }
+      
+      // 获取当前页的生日记录
+      const currentPageBirthdays = filteredBirthdays.slice(startIndex, endIndex);
+      
+      // 生成表格行
+      currentPageBirthdays.forEach(birthday => {
+        const birthDate = new Date(birthday.birthday);
+        const formattedDate = `${birthDate.getFullYear()}年${birthDate.getMonth() + 1}月${birthDate.getDate()}日`;
+        
+        const row = document.createElement('tr');
+        row.innerHTML = `
+          <td class="px-6 py-4 whitespace-nowrap">
+            <div class="font-medium text-gray-900">${birthday.name}</div>
+          </td>
+          <td class="px-6 py-4 whitespace-nowrap">
+            <div class="text-gray-600">${formattedDate}</div>
+          </td>
+          <td class="px-6 py-4 whitespace-nowrap">
+            <div class="text-gray-600">${birthday.wechat || '-'}</div>
+          </td>
+          <td class="px-6 py-4">
+            <div class="text-gray-600">${birthday.notes || '-'}</div>
+          </td>
+          <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+            <button class="edit-btn text-primary hover:text-primary/80 mr-3" data-id="${birthday.id}">
+              <i class="fa fa-pencil"></i> 编辑
+            </button>
+          </td>
+        `;
+        
+        birthdayList.appendChild(row);
+      });
+      
+      // 添加编辑按钮事件
+      document.querySelectorAll('.edit-btn').forEach(button => {
+        button.addEventListener('click', function() {
+          const id = this.getAttribute('data-id');
+          openEditModal(id);
+        });
+      });
+    }
+
+    // 导出生日列表
+    function exportBirthdays() {
+      const filteredBirthdays = getFilteredBirthdays();
+      
+      if (filteredBirthdays.length === 0) {
+        showToast('没有可导出的记录', 'error');
+        return;
+      }
+      
+      // 生成CSV内容
+      let csvContent = '姓名,生日,微信昵称,备注\n';
+      
+      filteredBirthdays.forEach(birthday => {
+        const birthDate = new Date(birthday.birthday);
+        const formattedDate = `${birthDate.getFullYear()}-${String(birthDate.getMonth() + 1).padStart(2, '0')}-${String(birthDate.getDate()).padStart(2, '0')}`;
+        
+        csvContent += `"${birthday.name}","${formattedDate}","${birthday.wechat || ''}","${birthday.notes || ''}"\n`;
+      });
+      
+      // 创建下载链接
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      
+      link.setAttribute('href', url);
+      link.setAttribute('download', `生日列表_${new Date().toISOString().split('T')[0]}.csv`);
+      link.style.visibility = 'hidden';
+      
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      
+      showToast('生日列表已导出');
+    }
+
+    // 设置查询提醒页面
+    function setupQuerySection() {
+      // 日期查询
+      document.getElementById('date-query-btn').addEventListener('click', function() {
+        const queryDate = document.getElementById('query-date').value;
+        
+        if (!queryDate) {
+          showToast('请选择日期', 'error');
+          return;
+        }
+        
+        const results = appData.birthdays.filter(birthday => {
+          const birthDate = new Date(birthday.birthday);
+          const queryDateObj = new Date(queryDate);
+          
+          return birthDate.getMonth() === queryDateObj.getMonth() && 
+                 birthDate.getDate() === queryDateObj.getDate();
+        });
+        
+        const resultContent = document.getElementById('date-result-content');
+        document.getElementById('date-query-result').classList.remove('hidden');
+        
+        if (results.length === 0) {
+          resultContent.innerHTML = '<p class="text-gray-500">该日期没有生日记录</p>';
+        } else {
+          let html = '<ul class="space-y-2">';
+          results.forEach(person => {
+            html += `<li class="flex justify-between items-center">
+                      <span>${person.name}</span>
+                      <span class="text-gray-500 text-sm">${person.wechat || '-'}</span>
+                    </li>`;
+          });
+          html += '</ul>';
+          resultContent.innerHTML = html;
+        }
+      });
+      
+      // 月份查询
+      document.getElementById('month-query-btn').addEventListener('click', function() {
+        const queryMonth = parseInt(document.getElementById('query-month').value);
+        
+        const results = appData.birthdays.filter(birthday => {
+          const birthDate = new Date(birthday.birthday);
+          return birthDate.getMonth() + 1 === queryMonth;
+        }).sort((a, b) => {
+          const dateA = new Date(a.birthday);
+          const dateB = new Date(b.birthday);
+          return dateA.getDate() - dateB.getDate();
+        });
+        
+        const resultContent = document.getElementById('month-result-content');
+        document.getElementById('month-query-result').classList.remove('hidden');
+        
+        if (results.length === 0) {
+          resultContent.innerHTML = '<p class="text-gray-500">该月份没有生日记录</p>';
+        } else {
+          let html = '<ul class="space-y-3">';
+          results.forEach(person => {
+            const birthDate = new Date(person.birthday);
+            html += `<li class="flex justify-between items-center p-2 hover:bg-gray-100 rounded">
+                      <div>
+                        <div class="font-medium">${person.name}</div>
+                        <div class="text-gray-500 text-sm">${birthDate.getDate()}日 ${person.wechat || ''}</div>
+                      </div>
+                      <span class="text-gray-500 text-sm">${person.notes || '-'}</span>
+                    </li>`;
+          });
+          html += '</ul>';
+          resultContent.innerHTML = html;
+        }
+      });
+      
+      // 提醒设置
+      document.getElementById('reminder-toggle').addEventListener('change', function() {
+        appData.reminderEnabled = this.checked;
+        localStorage.setItem('reminder-enabled', appData.reminderEnabled);
+        updateReminderDaysContainer();
+      });
+      
+      document.getElementById('decrease-days').addEventListener('click', function() {
+        if (appData.reminderDays > 1) {
+          appData.reminderDays--;
+          document.getElementById('reminder-days').textContent = appData.reminderDays;
+        }
+      });
+      
+      document.getElementById('increase-days').addEventListener('click', function() {
+        if (appData.reminderDays < 7) {
+          appData.reminderDays++;
+          document.getElementById('reminder-days').textContent = appData.reminderDays;
+        }
+      });
+      
+      document.getElementById('save-reminder-btn').addEventListener('click', function() {
+        localStorage.setItem('reminder-days', appData.reminderDays);
+        showToast('提醒设置已保存');
+      });
+    }
+
+    // 更新提醒天数容器显示
+    function updateReminderDaysContainer() {
+      const container = document.getElementById('reminder-days-container');
+      container.style.opacity = appData.reminderEnabled ? '1' : '0.5';
+      container.style.pointerEvents = appData.reminderEnabled ? 'auto' : 'none';
+    }
+
+    // 更新即将到来的生日
+    function updateUpcomingBirthdays() {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      
+      // 获取未来30天内的生日
+      const upcomingBirthdays = appData.birthdays.map(birthday => {
+        const birthDate = new Date(birthday.birthday);
+        const thisYearBirthday = new Date(today.getFullYear(), birthDate.getMonth(), birthDate.getDate());
+        
+        // 如果今年的生日已经过了，计算明年的
+        if (thisYearBirthday < today) {
+          thisYearBirthday.setFullYear(thisYearBirthday.getFullYear() + 1);
+        }
+        
+        const daysUntil = Math.floor((thisYearBirthday - today) / (1000 * 60 * 60 * 24));
+        
+        return {
+          ...birthday,
+          daysUntil: daysUntil,
+          birthdayThisYear: thisYearBirthday
+        };
+      }).filter(person => person.daysUntil <= 30)
+        .sort((a, b) => a.daysUntil - b.daysUntil);
+      
+      // 更新首页的即将到来的生日
+      const upcomingContainer = document.getElementById('upcoming-birthdays');
+      upcomingContainer.innerHTML = '';
+      
+      if (upcomingBirthdays.length === 0) {
+        upcomingContainer.innerHTML = '<p class="text-gray-500">未来30天内没有生日</p>';
+      } else {
+        upcomingBirthdays.slice(0, 3).forEach(person => {
+          const birthDate = new Date(person.birthdayThisYear);
+          const formattedDate = `${birthDate.getMonth() + 1}月${birthDate.getDate()}日`;
+          
+          const daysText = person.daysUntil === 0 
+            ? '今天' 
+            : person.daysUntil === 1 
+              ? '明天' 
+              : `${person.daysUntil}天后`;
+          
+          const urgencyClass = person.daysUntil <= appData.reminderDays ? 'bg-primary/10 text-primary' : 'bg-gray-100 text-gray-700';
+          
+          const item = document.createElement('div');
+          item.className = `flex items-center justify-between p-3 rounded-lg ${urgencyClass}`;
+          item.innerHTML = `
+            <div>
+              <div class="font-medium">${person.name}</div>
+              <div class="text-sm">${formattedDate} ${person.wechat || ''}</div>
+            </div>
+            <div class="font-medium">${daysText}</div>
+          `;
+          
+          upcomingContainer.appendChild(item);
+        });
+      }
+    }
+
+    // 更新查询页面的即将到来的生日列表
+    function updateUpcomingBirthdaysList() {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      
+      // 获取未来90天内的生日
+      const upcomingBirthdays = appData.birthdays.map(birthday => {
+        const birthDate = new Date(birthday.birthday);
+        const thisYearBirthday = new Date(today.getFullYear(), birthDate.getMonth(), birthDate.getDate());
+        
+        // 如果今年的生日已经过了，计算明年的
+        if (thisYearBirthday < today) {
+          thisYearBirthday.setFullYear(thisYearBirthday.getFullYear() + 1);
+        }
+        
+        const daysUntil = Math.floor((thisYearBirthday - today) / (1000 * 60 * 60 * 24));
+        
+        return {
+          ...birthday,
+          daysUntil: daysUntil,
+          birthdayThisYear: thisYearBirthday
+        };
+      }).filter(person => person.daysUntil <= 90)
+        .sort((a, b) => a.daysUntil - b.daysUntil);
+      
+      // 更新即将到来的生日列表
+      const listContainer = document.getElementById('upcoming-birthdays-list');
+      listContainer.innerHTML = '';
+      
+      if (upcomingBirthdays.length === 0) {
+        listContainer.innerHTML = `
+          <div class="col-span-full text-center py-10 text-gray-500">
+            <i class="fa fa-calendar-o text-4xl mb-3 text-gray-300"></i>
+            <p>未来90天内没有生日</p>
+          </div>
+        `;
+      } else {
+        upcomingBirthdays.forEach(person => {
+          const birthDate = new Date(person.birthdayThisYear);
+          const formattedDate = `${birthDate.getMonth() + 1}月${birthDate.getDate()}日`;
+          
+          const daysText = person.daysUntil === 0 
+            ? '今天' 
+            : person.daysUntil === 1 
+              ? '明天' 
+              : `${person.daysUntil}天后`;
+          
+          const urgencyClass = person.daysUntil <= appData.reminderDays 
+            ? 'border-primary bg-primary/5' 
+            : 'border-gray-200 bg-white';
+          
+          const card = document.createElement('div');
+          card.className = `border rounded-xl p-4 ${urgencyClass} transition-all duration-300 hover:shadow-md`;
+          card.innerHTML = `
+            <div class="flex items-center justify-between mb-3">
+              <h4 class="font-bold text-lg">${person.name}</h4>
+              <span class="px-2 py-1 rounded-full text-xs font-medium ${person.daysUntil <= appData.reminderDays ? 'bg-primary text-white' : 'bg-gray-200 text-gray-700'}">
+                ${daysText}
+              </span>
+            </div>
+            <div class="text-gray-600 mb-2">
+              <i class="fa fa-calendar mr-1"></i> ${formattedDate}
+            </div>
+            ${person.wechat ? `<div class="text-gray-600 mb-2">
+              <i class="fa fa-weixin mr-1"></i> ${person.wechat}
+            </div>` : ''}
+            ${person.notes ? `<div class="text-gray-600">
+              <i class="fa fa-sticky-note mr-1"></i> ${person.notes}
+            </div>` : ''}
+          `;
+          
+          listContainer.appendChild(card);
+        });
+      }
+    }
+
+    // 设置模态框
+    function setupModal() {
+      const modal = document.getElementById('edit-modal');
+      
+      // 关闭模态框
+      document.getElementById('close-modal').addEventListener('click', function() {
+        modal.classList.add('hidden');
+      });
+      
+      // 点击模态框外部关闭
+      modal.addEventListener('click', function(e) {
+        if (e.target === modal) {
+          modal.classList.add('hidden');
+        }
+      });
+      
+      // 保存按钮
+      document.getElementById('save-btn').addEventListener('click', function() {
+        const id = document.getElementById('edit-id').value;
+        const name = document.getElementById('edit-name').value;
+        const birthday = document.getElementById('edit-birthday').value;
+        
+        if (!name || !birthday) {
+          showToast('请填写姓名和生日', 'error');
+          return;
+        }
+        
+        // 更新生日记录
+        const index = appData.birthdays.findIndex(b => b.id === id);
+        if (index !== -1) {
+          appData.birthdays[index] = {
+            ...appData.birthdays[index],
+            name: name,
+            birthday: birthday,
+            wechat: document.getElementById('edit-wechat').value,
+            notes: document.getElementById('edit-notes').value
+          };
+          
+          saveBirthdaysToStorage();
+          updateManagePage();
+          updateUpcomingBirthdays();
+          
+          modal.classList.add('hidden');
+          showToast('生日信息已更新');
+        }
+      });
+      
+      // 删除按钮
+      document.getElementById('delete-btn').addEventListener('click', function() {
+        if (confirm('确定要删除这条生日记录吗？')) {
+          const id = document.getElementById('edit-id').value;
+          
+          // 删除生日记录
+          appData.birthdays = appData.birthdays.filter(b => b.id !== id);
+          
+          saveBirthdaysToStorage();
+          updateManagePage();
+          updateUpcomingBirthdays();
+          
+          modal.classList.add('hidden');
+          showToast('生日信息已删除');
+        }
+      });
+    }
+
+    // 打开编辑模态框
+    function openEditModal(id) {
+      const birthday = appData.birthdays.find(b => b.id === id);
+      
+      if (birthday) {
+        document.getElementById('edit-id').value = birthday.id;
+        document.getElementById('edit-name').value = birthday.name;
+        document.getElementById('edit-birthday').value = birthday.birthday;
+        document.getElementById('edit-wechat').value = birthday.wechat || '';
+        document.getElementById('edit-notes').value = birthday.notes || '';
+        
+        document.getElementById('edit-modal').classList.remove('hidden');
+      }
+    }
+
+    // 显示提示信息
+    function showToast(message, type = 'success') {
+      const toast = document.getElementById('success-toast');
+      const toastMessage = document.getElementById('toast-message');
+      
+      toastMessage.textContent = message;
+      
+      if (type === 'error') {
+        toast.classList.remove('bg-green-500');
+        toast.classList.add('bg-red-500');
+      } else {
+        toast.classList.remove('bg-red-500');
+        toast.classList.add('bg-green-500');
+      }
+      
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      
+      setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 3000);
+    }
+
+    // 初始化图表
+    function initCharts() {
+      // 月度生日分布图表
+      const ctx = document.getElementById('monthly-chart').getContext('2d');
+      
+      // 统计每月生日人数
+      const monthlyData = Array(12).fill(0);
+      
+      appData.birthdays.forEach(birthday => {
+        const birthDate = new Date(birthday.birthday);
+        const month = birthDate.getMonth();
+        monthlyData[month]++;
+      });
+      
+      const monthLabels = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
+      
+      new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: monthLabels,
+          datasets: [{
+            label: '生日人数',
+            data: monthlyData,
+            backgroundColor: '#FF6B6B',
+            borderColor: '#FF6B6B',
+            borderWidth: 1,
+            borderRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: {
+                stepSize: 1
+              }
+            }
+          },
+          plugins: {
+            legend: {
+              display: false
+            }
+          }
+        }
+      });
+    }
+  </script>
+</body>
+</html>
